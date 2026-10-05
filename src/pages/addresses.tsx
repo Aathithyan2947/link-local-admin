@@ -11,6 +11,8 @@ import { Input, Select, Field } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { DataTable, type Column } from '@/components/ui/data-table';
+import { ComplexAutocomplete, type PlaceAddress } from '@/components/complex-autocomplete';
+import { ImportLocalitiesDialog } from '@/components/import-localities-dialog';
 
 export function AddressesPage() {
   const [tab, setTab] = useState<'list' | 'format'>('list');
@@ -77,6 +79,12 @@ const STATUS_TONE: Record<MasterRow['status'], 'success' | 'warning' | 'danger'>
   rejected: 'danger',
 };
 
+const STATUS_LABEL: Record<MasterRow['status'], string> = {
+  approved: 'Approved',
+  pending: 'Pending',
+  rejected: 'Rejected',
+};
+
 // Every field in the admin "Add locality" form is mandatory. The per-city Form Format only
 // governs the resident-facing address form in the app — it does NOT apply to this curated
 // master, where a complete locality record is always required.
@@ -100,7 +108,9 @@ function MasterList() {
   const qc = useQueryClient();
   const [page, setPage] = useState(1);
   const [q, setQ] = useState('');
+  // Applied filters; the Filter panel edits a draft and applies it on "Apply".
   const [status, setStatus] = useState('all');
+  const [cityFilter, setCityFilter] = useState<number | undefined>();
   const [notice, setNotice] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [form, setForm] = useState<MasterForm>({});
@@ -108,14 +118,14 @@ function MasterList() {
   // Field errors show once a field has content, or for every field after a Save attempt.
   const [triedSave, setTriedSave] = useState(false);
   const [rejectTarget, setRejectTarget] = useState<MasterRow | null>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
+  const [importOpen, setImportOpen] = useState(false);
 
-  const { data, isFetching, refetch } = useQuery({
-    queryKey: ['address-master', page, q, status],
+  const { data, isFetching } = useQuery({
+    queryKey: ['address-master', page, q, status, cityFilter],
     queryFn: async () =>
       (
         await api.get<ApiResponse<MasterRow[]> & { meta: PaginationMeta }>('/addresses/admin/master', {
-          params: { page, pageSize: 10, q: q || undefined, status },
+          params: { page, pageSize: 10, q: q || undefined, status, cityId: cityFilter },
         })
       ).data,
     placeholderData: keepPreviousData,
@@ -159,25 +169,6 @@ function MasterList() {
     onError: (err) => setFormError(apiError(err)),
   });
 
-  const importMut = useMutation({
-    mutationFn: (file: File) => {
-      const form = new FormData();
-      form.append('file', file);
-      return api.post<ApiResponse<{ created: number; skipped: number }>>('/addresses/admin/import', form);
-    },
-    onSuccess: (res) => {
-      const { created, skipped } = res.data.data;
-      setNotice(`Imported ${created} locality(ies)${skipped ? `, skipped ${skipped}` : ''}.`);
-      qc.invalidateQueries({ queryKey: ['address-master'] });
-    },
-    onError: (err) => setNotice(apiError(err)),
-  });
-
-  const onFile = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) importMut.mutate(file);
-    e.target.value = '';
-  };
 
   function openCreate() {
     setForm({ cityId: cities?.[0]?.id });
@@ -202,6 +193,30 @@ function MasterList() {
     setTriedSave(false);
     setModalOpen(true);
   }
+  /**
+   * Fills the form from a picked Google place: its name and coordinates, plus whichever of
+   * lane 1 / area / suburb / pincode Google knows and that pass the master's rules. Fields
+   * Google can't fill keep what the admin typed.
+   */
+  function applyPlace(name: string, place: PlaceAddress | null) {
+    setForm((s) => {
+      const next: MasterForm = { ...s, complex: normalizeLocality(name).slice(0, LOCALITY_LIMITS.complex) };
+      if (!place) return next;
+      next.latitude = place.latitude.toFixed(7);
+      next.longitude = place.longitude.toFixed(7);
+      const text = (key: 'lane1' | 'area' | 'suburb', label: string, v: string | null) => {
+        if (v && !localityError(label, v, LOCALITY_LIMITS.text)) next[key] = normalizeLocality(v);
+      };
+      text('lane1', 'Lane 1', place.lane1);
+      text('area', 'Area', place.area);
+      text('suburb', 'Suburb', place.suburb);
+      const pin = place.pincode?.replace(/\s/g, '');
+      if (pin && !pincodeError(pin)) next.pincode = pin;
+      return next;
+    });
+    setFormError(place ? null : "Couldn't look up that place's location — enter latitude / longitude by hand.");
+  }
+
   const errors = fieldErrors(form);
   /** A field's problem, once it has content or after a Save attempt — not while still empty. */
   const shownError = (key: keyof MasterForm) => (triedSave || form[key] ? (errors[key] ?? null) : null);
@@ -253,7 +268,7 @@ function MasterList() {
     { header: 'Suburb', cell: (r) => dash(r.suburb) },
     { header: 'City', cell: (r) => <div>{r.city}{r.state ? <div className="text-xs text-gray-400">{r.state}</div> : null}</div> },
     { header: 'Pincode', cell: (r) => dash(r.pincode) },
-    { header: 'Status', cell: (r) => <Badge tone={STATUS_TONE[r.status]}>{r.status}</Badge> },
+    { header: 'Status', cell: (r) => <Badge tone={STATUS_TONE[r.status]}>{STATUS_LABEL[r.status]}</Badge> },
     {
       header: 'Action',
       className: 'w-40',
@@ -287,7 +302,6 @@ function MasterList() {
 
   return (
     <div>
-      <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={onFile} />
       {notice && (
         <div className="mb-4 flex items-center justify-between rounded-xl border border-brand-200 bg-brand-50 px-4 py-2.5 text-sm text-brand-700">
           <span>{notice}</span>
@@ -299,22 +313,28 @@ function MasterList() {
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
           <Input value={q} onChange={(e) => { setPage(1); setQ(e.target.value); }} placeholder="Search lane, area, suburb, city, pincode..." className="pl-10" />
         </div>
-        <Select value={status} onChange={(e) => { setPage(1); setStatus(e.target.value); }}>
-          <option value="all">All Status</option>
-          <option value="pending">Pending Approval</option>
-          <option value="approved">Approved</option>
-          <option value="rejected">Rejected</option>
-        </Select>
-        <Button variant="outline" onClick={() => refetch()}>
-          <SlidersHorizontal className="h-4 w-4" /> Filter
-        </Button>
+        <FilterMenu
+          status={status}
+          cityId={cityFilter}
+          cities={cities ?? []}
+          onApply={(next) => {
+            setPage(1);
+            setStatus(next.status);
+            setCityFilter(next.cityId);
+          }}
+        />
         <Button variant="outline" onClick={openCreate}>
           <Plus className="h-4 w-4" /> Add Locality
         </Button>
-        <Button onClick={() => fileRef.current?.click()} loading={importMut.isPending}>
+        <Button onClick={() => setImportOpen(true)}>
           <Upload className="h-4 w-4" /> Upload Excel Sheet
         </Button>
       </div>
+      <ImportLocalitiesDialog
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        onImported={() => qc.invalidateQueries({ queryKey: ['address-master'] })}
+      />
       <DataTable
         columns={columns}
         rows={data?.data ?? []}
@@ -340,7 +360,15 @@ function MasterList() {
             </Select>
           </Field>
           <Field label="Complex / Building name" required error={shownError('complex')}>
-            <Input value={form.complex ?? ''} maxLength={LOCALITY_LIMITS.complex} onChange={(e) => setForm((s) => ({ ...s, complex: e.target.value }))} placeholder="e.g. Sudarshan Sky Garden" />
+            <ComplexAutocomplete<MasterRow>
+              value={form.complex ?? ''}
+              onChange={(v) => setForm((s) => ({ ...s, complex: v }))}
+              cityId={form.cityId}
+              excludeId={form.id}
+              maxLength={LOCALITY_LIMITS.complex}
+              onPickPlace={applyPlace}
+              onPickMaster={openEdit}
+            />
           </Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Lane 1" required error={shownError('lane1')}><Input value={form.lane1 ?? ''} maxLength={LOCALITY_LIMITS.text} onChange={(e) => setForm((s) => ({ ...s, lane1: e.target.value }))} /></Field>
@@ -353,7 +381,7 @@ function MasterList() {
             <Field label="Latitude" required><Input value={form.latitude ?? ''} onChange={(e) => setForm((s) => ({ ...s, latitude: e.target.value }))} placeholder="e.g. 19.2700000" /></Field>
             <Field label="Longitude" required><Input value={form.longitude ?? ''} onChange={(e) => setForm((s) => ({ ...s, longitude: e.target.value }))} placeholder="e.g. 72.9690000" /></Field>
           </div>
-          <p className="text-xs text-gray-400">The complex/building name powers search autofill; latitude / longitude power the app's 2&nbsp;km nearby-autofill. Residents' flat / plot numbers are never stored here.</p>
+          <p className="text-xs text-gray-400">Search the complex to autofill its address and coordinates, or type everything by hand. The complex/building name powers search autofill; latitude / longitude power the app's 2&nbsp;km nearby-autofill. Residents' flat / plot numbers are never stored here.</p>
           {formError && (
             <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-600">{formError}</div>
           )}
@@ -395,6 +423,115 @@ function MasterList() {
           }
           onClose={() => setRejectTarget(null)}
         />
+      )}
+    </div>
+  );
+}
+
+const STATUS_OPTIONS = [
+  ['all', 'All Status'],
+  ['pending', 'Pending Approval'],
+  ['approved', 'Approved'],
+  ['rejected', 'Rejected'],
+] as const;
+
+/**
+ * The Filter button and its panel (status + city). Edits a draft so the list only reloads
+ * on Apply; Clear resets both. Closes on Apply, an outside click or Esc.
+ */
+function FilterMenu({
+  status,
+  cityId,
+  cities,
+  onApply,
+}: {
+  status: string;
+  cityId?: number;
+  cities: City[];
+  onApply: (next: { status: string; cityId?: number }) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [draftStatus, setDraftStatus] = useState(status);
+  const [draftCity, setDraftCity] = useState<number | undefined>(cityId);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const activeCount = (status !== 'all' ? 1 : 0) + (cityId ? 1 : 0);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (!boxRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  function toggle() {
+    // Each opening starts from what's applied, not from an abandoned draft.
+    setDraftStatus(status);
+    setDraftCity(cityId);
+    setOpen((o) => !o);
+  }
+
+  return (
+    <div ref={boxRef} className="relative">
+      <Button variant="outline" onClick={toggle} aria-expanded={open} aria-haspopup="dialog">
+        <SlidersHorizontal className="h-4 w-4" /> Filter
+        {activeCount > 0 && (
+          <span className="ml-0.5 rounded-full bg-brand-600 px-1.5 text-xs font-semibold text-white">{activeCount}</span>
+        )}
+      </Button>
+      {open && (
+        <div
+          role="dialog"
+          aria-label="Filter localities"
+          className="absolute right-0 top-full z-30 mt-2 w-72 space-y-4 rounded-2xl border border-gray-200 bg-white p-4 shadow-lg"
+        >
+          <Field label="Status">
+            <Select value={draftStatus} onChange={(e) => setDraftStatus(e.target.value)} className="w-full">
+              {STATUS_OPTIONS.map(([v, label]) => (
+                <option key={v} value={v}>{label}</option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="City">
+            <Select
+              value={draftCity ?? ''}
+              onChange={(e) => setDraftCity(e.target.value ? Number(e.target.value) : undefined)}
+              className="w-full"
+            >
+              <option value="">All Cities</option>
+              {cities.map((c) => (
+                <option key={c.id} value={c.id}>{c.name}{c.state ? `, ${c.state}` : ''}</option>
+              ))}
+            </Select>
+          </Field>
+          <div className="flex justify-end gap-2">
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setDraftStatus('all');
+                setDraftCity(undefined);
+                onApply({ status: 'all', cityId: undefined });
+                setOpen(false);
+              }}
+            >
+              Clear
+            </Button>
+            <Button
+              onClick={() => {
+                onApply({ status: draftStatus, cityId: draftCity });
+                setOpen(false);
+              }}
+            >
+              Apply
+            </Button>
+          </div>
+        </div>
       )}
     </div>
   );

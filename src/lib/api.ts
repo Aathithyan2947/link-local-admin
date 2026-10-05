@@ -12,9 +12,10 @@ const ASSET_HOST = API_BASE.replace(/\/api\/v1$/, '');
 export const assetUrl = (p?: string | null): string | undefined =>
   !p ? undefined : p.startsWith('http') ? p : `${ASSET_HOST}${p}`;
 
+// No default Content-Type: axios sends plain objects as JSON on its own, and a fixed
+// 'application/json' would make it serialize FormData to JSON, dropping any file.
 export const api = axios.create({
   baseURL: API_BASE,
-  headers: { 'Content-Type': 'application/json' },
 });
 
 api.interceptors.request.use((config) => {
