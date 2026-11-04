@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { useNavigate } from '@tanstack/react-router';
 import { Users, Briefcase, CalendarDays, UsersRound, FileText, Clock } from 'lucide-react';
 import { api, type ApiResponse } from '@/lib/api';
 import { Card, Spinner } from '@/components/ui/card';
@@ -38,7 +39,22 @@ function StatCard({
       </div>
     </Card>
   );
-  return href ? <a href={href} className="block">{card}</a> : card;
+  const navigate = useNavigate();
+  if (!href) return card;
+  return (
+    <a
+      href={href}
+      className="block"
+      // Navigate inside the app: a full page load of a deep path 404s on the host (BUG-113).
+      onClick={(e) => {
+        if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        e.preventDefault();
+        navigate({ href });
+      }}
+    >
+      {card}
+    </a>
+  );
 }
 
 export function DashboardPage() {

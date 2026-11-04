@@ -28,7 +28,9 @@ function clearSessionAndRedirect() {
   localStorage.removeItem(TOKEN_KEY);
   localStorage.removeItem(REFRESH_KEY);
   localStorage.removeItem(ADMIN_KEY);
-  if (!window.location.pathname.startsWith('/login')) window.location.href = '/login';
+  // Load '/', not '/login': '/' serves index.html on any host (no SPA rewrite needed) and the
+  // route guard then redirects to /login client-side.
+  if (!window.location.pathname.startsWith('/login')) window.location.replace('/');
 }
 
 // Shared in-flight refresh so parallel 401s only trigger one /auth/refresh.

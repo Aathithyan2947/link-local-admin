@@ -6,7 +6,7 @@ import { formatDate } from '@/lib/utils';
 import { PageHeader } from '@/components/layout/app-layout';
 import { Badge } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Field, Input, Select } from '@/components/ui/input';
+import { Field, Input, PasswordInput, Select } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { DataTable, type Column } from '@/components/ui/data-table';
 import { useAuth } from '@/lib/auth';
@@ -97,13 +97,15 @@ export function AdminsPage() {
       />
 
       <Modal open={modal} onClose={() => setModal(false)} title={`${form.id ? 'Edit' : 'Add'} admin`}>
-        <form onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(form); }} className="space-y-4">
+        {/* Opt out of browser autofill: the signed-in admin's saved login would otherwise fill these,
+            and in Edit an autofilled "New password" would silently reset that admin's password. */}
+        <form autoComplete="off" onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(form); }} className="space-y-4">
           <Field label="Name"><Input value={form.name ?? ''} required onChange={(e) => setForm((s) => ({ ...s, name: e.target.value }))} /></Field>
           <Field label="Email">
-            <Input type="email" value={form.email ?? ''} required disabled={!!form.id} onChange={(e) => setForm((s) => ({ ...s, email: e.target.value }))} />
+            <Input type="email" name="newAdminEmail" autoComplete="off" value={form.email ?? ''} required disabled={!!form.id} onChange={(e) => setForm((s) => ({ ...s, email: e.target.value }))} />
           </Field>
           <Field label={form.id ? 'New password (leave blank to keep)' : 'Password (min 8 chars)'}>
-            <Input type="password" value={form.password ?? ''} required={!form.id} onChange={(e) => setForm((s) => ({ ...s, password: e.target.value }))} />
+            <PasswordInput name="newAdminPassword" autoComplete="new-password" value={form.password ?? ''} required={!form.id} onChange={(e) => setForm((s) => ({ ...s, password: e.target.value }))} />
           </Field>
           <Field label="Role">
             <Select value={form.role ?? 'ops_admin'} onChange={(e) => setForm((s) => ({ ...s, role: e.target.value }))} className="w-full">

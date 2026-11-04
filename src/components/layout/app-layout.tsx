@@ -1,10 +1,22 @@
 import type { ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useNavigate } from '@tanstack/react-router';
 import { LogOut } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { Sidebar } from './sidebar';
 
 export function AppLayout({ children }: { children: ReactNode }) {
   const { admin, logout } = useAuth();
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+
+  // In-app navigation: a full page load of /login 404s on hosts without an SPA rewrite.
+  // The cache is dropped after leaving so the next admin starts clean, as a reload used to.
+  const onLogout = async () => {
+    logout();
+    await navigate({ to: '/login' });
+    qc.clear();
+  };
 
   return (
     <div className="flex h-screen overflow-hidden">
@@ -25,7 +37,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
               </div>
             </div>
             <button
-              onClick={logout}
+              onClick={onLogout}
               className="flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-gray-500 hover:bg-gray-50 hover:text-red-500"
             >
               <LogOut className="h-4 w-4" /> Logout

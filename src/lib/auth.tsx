@@ -18,6 +18,7 @@ interface AuthContextValue {
   admin: AdminUser | null;
   isAuthenticated: boolean;
   login: (email: string, password: string) => Promise<void>;
+  /** Clears the stored session only; the caller navigates to /login in-app. */
   logout: () => void;
 }
 
@@ -65,7 +66,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.removeItem(REFRESH_KEY);
     localStorage.removeItem(ADMIN_KEY);
     setAdmin(null);
-    window.location.href = '/login';
   };
 
   return (
