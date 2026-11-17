@@ -21,10 +21,12 @@ interface MasterCard {
   icon: typeof MapPin;
 }
 
+// The Figma's nine cards, in its order (BUG-109). Education, schools, colleges and
+// professions share one card that opens them as tabs.
 const cards: MasterCard[] = [
   {
     title: 'Address Master',
-    description: 'Curated locality suggestions, approval queue and the per-city address form format.',
+    description: 'Curated localities, the approval queue and the per-city address form format.',
     to: '/masters/addresses',
     icon: MapPin,
   },
@@ -35,52 +37,28 @@ const cards: MasterCard[] = [
     icon: Briefcase,
   },
   {
-    title: 'Education (Degrees)',
-    description: 'Curated degree catalog and approval of member-suggested degrees.',
-    to: '/masters/education',
-    icon: GraduationCap,
-  },
-  {
-    title: 'Schools',
-    description: 'Curated school catalog and approval of member-suggested schools.',
-    to: '/masters/schools',
-    icon: GraduationCap,
-  },
-  {
-    title: 'Colleges',
-    description: 'Curated college catalog and approval of member-suggested colleges.',
-    to: '/masters/colleges',
-    icon: GraduationCap,
-  },
-  {
-    title: 'Professions',
-    description: 'Manage profession categories members can choose.',
-    to: '/masters/professions',
-    icon: Briefcase,
-  },
-  {
-    title: 'Coupon Codes',
-    description: 'Manage Coupon codes',
-    to: '/masters/coupons',
-    icon: TicketPercent,
-  },
-  {
     title: 'Documents Verification',
     description: 'Manage documents required for address and profile verification.',
     to: '/masters/doc-types',
     icon: FileCheck2,
   },
   {
-    title: 'Profile Tags Master',
-    description: 'Manage tags that can be assigned to service providers.',
-    to: '/masters/profile-tags',
-    icon: Tags,
+    title: 'Education & Profession',
+    description: 'Manage education, school, college and profession master data.',
+    to: '/masters/education-profession',
+    icon: GraduationCap,
   },
   {
     title: 'Referral Source',
     description: 'Manage referral sources and user referrals.',
     to: '/masters/referral-sources',
     icon: Share2,
+  },
+  {
+    title: 'Coupon Codes',
+    description: 'Manage coupon codes.',
+    to: '/masters/coupons',
+    icon: TicketPercent,
   },
   {
     title: 'Permissions',
@@ -94,28 +72,35 @@ const cards: MasterCard[] = [
     to: '/masters/cities',
     icon: Building2,
   },
+  {
+    title: 'Profile Tags Master',
+    description: 'Manage tags that can be assigned to service providers.',
+    to: '/masters/profile-tags',
+    icon: Tags,
+  },
 ];
 
 export function MastersPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb="Admin"
+        breadcrumb="Admin › Masters & Controls"
         title="Masters & Controls"
         subtitle="Manage all master data and system control"
       />
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
         {cards.map((c) => (
-          <Link key={c.to} to={c.to}>
-            <Card className="group h-full p-5 transition-shadow hover:shadow-md">
-              <div className="flex items-start justify-between">
-                <div className="rounded-xl bg-brand-50 p-3 text-brand-600">
-                  <c.icon className="h-6 w-6" />
-                </div>
-                <ChevronRight className="h-5 w-5 text-gray-300 transition-transform group-hover:translate-x-1 group-hover:text-brand-500" />
+          <Link key={c.to} to={c.to} className="group">
+            <Card className="flex h-full flex-col p-5 transition-shadow group-hover:shadow-md">
+              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-50 text-brand-600">
+                <c.icon className="h-5 w-5" />
               </div>
-              <h3 className="mt-4 font-semibold text-gray-900">{c.title}</h3>
-              <p className="mt-1 text-sm text-gray-500">{c.description}</p>
+              <h3 className="mt-3 font-semibold text-gray-900">{c.title}</h3>
+              <p className="mt-1 flex-1 text-sm text-gray-500">{c.description}</p>
+              <div className="mt-4 flex items-center justify-between rounded-lg bg-gray-50 px-3 py-2 text-sm font-medium text-gray-800">
+                Manage
+                <ChevronRight className="h-4 w-4 text-gray-500 transition-transform group-hover:translate-x-0.5" />
+              </div>
             </Card>
           </Link>
         ))}

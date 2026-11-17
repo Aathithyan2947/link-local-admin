@@ -18,6 +18,7 @@ import { ServiceCategoriesPage } from '@/pages/service-categories';
 import { MembersPage } from '@/pages/members';
 import { MemberDetailPage } from '@/pages/member-detail';
 import { MasterCrudPage } from '@/pages/master-crud';
+import { EducationProfessionPage } from '@/pages/education-profession';
 import { masterConfigs } from '@/pages/master-configs';
 import { PlaceholderPage } from '@/pages/placeholder';
 import { VerificationsPage } from '@/pages/verifications';
@@ -94,6 +95,14 @@ function ResourceRoute() {
   return <MasterCrudPage config={config} />;
 }
 
+// The Figma's merged card (BUG-109); the four catalogs keep their own /masters/<name> pages too.
+const educationProfessionRoute = createRoute({
+  getParentRoute: () => authLayoutRoute,
+  path: '/masters/education-profession',
+  beforeLoad: requireSuper,
+  component: EducationProfessionPage,
+});
+
 const masterResourceRoute = createRoute({
   getParentRoute: () => authLayoutRoute,
   path: '/masters/$resource',
@@ -147,6 +156,7 @@ const routeTree = rootRoute.addChildren([
     mastersRoute,
     addressesRoute,
     serviceCategoriesRoute,
+    educationProfessionRoute,
     masterResourceRoute,
     adminsRoute,
     membersRoute,

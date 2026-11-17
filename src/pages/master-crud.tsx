@@ -79,7 +79,9 @@ function RemoteSelect({
   );
 }
 
-export function MasterCrudPage({ config }: { config: MasterCrudConfig }) {
+/** [embedded]: shown under another page's header and tabs (Education & Profession, BUG-109),
+ *  so it shows just its subtitle and Add button instead of its own page header. */
+export function MasterCrudPage({ config, embedded = false }: { config: MasterCrudConfig; embedded?: boolean }) {
   const qc = useQueryClient();
   const [page, setPage] = useState(1);
   const [q, setQ] = useState('');
@@ -250,16 +252,25 @@ export function MasterCrudPage({ config }: { config: MasterCrudConfig }) {
 
   return (
     <div>
-      <PageHeader
-        breadcrumb={config.breadcrumb}
-        title={config.title}
-        subtitle={config.subtitle}
-        actions={
+      {embedded ? (
+        <div className="mb-4 flex items-center justify-between gap-4">
+          <p className="text-sm text-gray-500">{config.subtitle}</p>
           <Button onClick={openCreate}>
             <Plus className="h-4 w-4" /> Add New
           </Button>
-        }
-      />
+        </div>
+      ) : (
+        <PageHeader
+          breadcrumb={`${config.breadcrumb} › ${config.title}`}
+          title={config.title}
+          subtitle={config.subtitle}
+          actions={
+            <Button onClick={openCreate}>
+              <Plus className="h-4 w-4" /> Add New
+            </Button>
+          }
+        />
+      )}
 
       {notice && (
         <div className="mb-4 flex items-center justify-between rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-600">

@@ -19,7 +19,7 @@ export function AddressesPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb="Admin › Masters & Controls"
+        breadcrumb="Admin › Masters & Controls › Address Master"
         title="Address Master"
         subtitle="Curated directory of complexes & localities — the source of truth for the app's search autocomplete & 2 km nearby autofill. Residents' flat / plot numbers are never stored here."
       />
@@ -85,6 +85,25 @@ const STATUS_LABEL: Record<MasterRow['status'], string> = {
   rejected: 'Rejected',
 };
 
+/** A locality's name for dialogs: the building, else the most specific part it has. */
+const nameOf = (r: MasterRow) => r.complex || r.area || r.lane2 || r.lane1 || r.suburb || r.city;
+
+/** The rest of the address under the building name, in one line. */
+const addressLine = (r: MasterRow) =>
+  [r.lane1, r.lane2, r.area, r.suburb, r.city].filter((v) => v && v.trim()).join(', ');
+
+/** "10 May, 2026, 10:34AM" (Figma). */
+function createdOn(value: string) {
+  const d = new Date(value);
+  const month = d.toLocaleString('en-IN', { month: 'short' });
+  const h = d.getHours() % 12 || 12;
+  const m = String(d.getMinutes()).padStart(2, '0');
+  return `${d.getDate()} ${month}, ${d.getFullYear()}, ${h}:${m}${d.getHours() < 12 ? 'AM' : 'PM'}`;
+}
+
+type BulkAction = 'approve' | 'reject' | 'delete';
+const BULK_DONE: Record<BulkAction, string> = { approve: 'approved', reject: 'rejected', delete: 'deleted' };
+
 // Every field in the admin "Add locality" form is mandatory. The per-city Form Format only
 // governs the resident-facing address form in the app — it does NOT apply to this curated
 // master, where a complete locality record is always required.
@@ -118,7 +137,12 @@ function MasterList() {
   // Field errors show once a field has content, or for every field after a Save attempt.
   const [triedSave, setTriedSave] = useState(false);
   const [rejectTarget, setRejectTarget] = useState<MasterRow | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<MasterRow | null>(null);
   const [importOpen, setImportOpen] = useState(false);
+  // Ticked rows on this page, for the bulk bar (BUG-110). A new page or filter starts empty.
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [bulkConfirm, setBulkConfirm] = useState<'reject' | 'delete' | null>(null);
+  useEffect(() => setSelected(new Set()), [page, q, status, cityFilter]);
 
   const { data, isFetching } = useQuery({
     queryKey: ['address-master', page, q, status, cityFilter],
@@ -131,6 +155,11 @@ function MasterList() {
     placeholderData: keepPreviousData,
   });
 
+  // Deleting the last rows of the last page leaves it empty: step back to one that has rows.
+  useEffect(() => {
+    if (data && !data.data.length && page > 1) setPage(Math.max(1, data.meta.totalPages));
+  }, [data, page]);
+
   const { data: cities } = useQuery({
     queryKey: ['cities-all'],
     queryFn: async () =>
@@ -141,6 +170,23 @@ function MasterList() {
     mutationFn: ({ id, status }: { id: number; status: 'approved' | 'rejected' }) =>
       api.patch(`/addresses/admin/master/${id}/review`, { status }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['address-master'] }),
+  });
+
+  const remove = useMutation({
+    mutationFn: (id: number) => api.delete(`/addresses/admin/master/${id}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['address-master'] }),
+  });
+
+  const bulk = useMutation({
+    mutationFn: ({ ids, action }: { ids: number[]; action: BulkAction }) =>
+      api.post<ApiResponse<{ count: number }>>('/addresses/admin/master/bulk', { ids, action }),
+    onSuccess: (res, { action }) => {
+      const n = res.data.data.count;
+      setNotice(`${n} ${n === 1 ? 'locality' : 'localities'} ${BULK_DONE[action]}.`);
+      setSelected(new Set());
+      qc.invalidateQueries({ queryKey: ['address-master'] });
+    },
+    onError: (err) => setNotice(apiError(err)),
   });
 
   const save = useMutation({
@@ -257,43 +303,93 @@ function MasterList() {
     save.mutate(form);
   }
 
-  const dash = (v: string | null) => (v && v.trim() ? v : '—');
+  const rows = data?.data ?? [];
+  const allTicked = rows.length > 0 && rows.every((r) => selected.has(r.id));
+  function toggle(id: number) {
+    setSelected((cur) => {
+      const next = new Set(cur);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+  const iconBtn = 'rounded-lg p-1.5 transition-colors';
 
   const columns: Column<MasterRow>[] = [
+    {
+      header: (
+        <input
+          type="checkbox"
+          aria-label="Select all on this page"
+          checked={allTicked}
+          onChange={() => setSelected(allTicked ? new Set() : new Set(rows.map((r) => r.id)))}
+          className="h-4 w-4 accent-brand-600"
+        />
+      ),
+      className: 'w-10',
+      cell: (r) => (
+        <input
+          type="checkbox"
+          aria-label={`Select ${nameOf(r)}`}
+          checked={selected.has(r.id)}
+          onChange={() => toggle(r.id)}
+          className="h-4 w-4 accent-brand-600"
+        />
+      ),
+    },
     { header: '#', cell: (_r, i) => (page - 1) * 10 + i + 1, className: 'w-12 text-gray-400' },
-    { header: 'Complex / Building', cell: (r) => <span className="font-medium text-gray-900">{dash(r.complex)}</span> },
-    { header: 'Lane 1', cell: (r) => dash(r.lane1) },
-    { header: 'Lane 2', cell: (r) => dash(r.lane2) },
-    { header: 'Area', cell: (r) => dash(r.area) },
-    { header: 'Suburb', cell: (r) => dash(r.suburb) },
-    { header: 'City', cell: (r) => <div>{r.city}{r.state ? <div className="text-xs text-gray-400">{r.state}</div> : null}</div> },
-    { header: 'Pincode', cell: (r) => dash(r.pincode) },
+    {
+      header: 'Address',
+      cell: (r) => (
+        <div className="min-w-64">
+          <div className="font-medium text-gray-900">{r.complex?.trim() || '—'}</div>
+          <div className="text-xs text-gray-500">{addressLine(r)}</div>
+        </div>
+      ),
+    },
+    { header: 'Pin Code', cell: (r) => r.pincode?.trim() || '—' },
     { header: 'Status', cell: (r) => <Badge tone={STATUS_TONE[r.status]}>{STATUS_LABEL[r.status]}</Badge> },
+    { header: 'Created on', className: 'whitespace-nowrap', cell: (r) => createdOn(r.createdAt) },
     {
       header: 'Action',
-      className: 'w-40',
+      className: 'w-44',
       cell: (r) => (
         <div className="flex items-center gap-1">
           {r.status !== 'approved' && (
-            <Button size="sm" onClick={() => review.mutate({ id: r.id, status: 'approved' })} title="Approve">
-              <Check className="h-4 w-4" /> Approve
-            </Button>
+            <button
+              onClick={() => review.mutate({ id: r.id, status: 'approved' })}
+              className={cn(iconBtn, 'text-brand-600 hover:bg-brand-50')}
+              title="Approve"
+              aria-label={`Approve ${nameOf(r)}`}
+            >
+              <Check className="h-4 w-4" />
+            </button>
           )}
           {r.status !== 'rejected' && (
             <button
               onClick={() => setRejectTarget(r)}
-              className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-red-600"
+              className={cn(iconBtn, 'text-amber-600 hover:bg-amber-50')}
               title="Reject"
+              aria-label={`Reject ${nameOf(r)}`}
             >
               <X className="h-4 w-4" />
             </button>
           )}
           <button
             onClick={() => openEdit(r)}
-            className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-brand-600"
+            className={cn(iconBtn, 'text-brand-600 hover:bg-brand-50')}
             title="Edit"
+            aria-label={`Edit ${nameOf(r)}`}
           >
             <Pencil className="h-4 w-4" />
+          </button>
+          <button
+            onClick={() => setDeleteTarget(r)}
+            className={cn(iconBtn, 'text-red-500 hover:bg-red-50')}
+            title="Delete"
+            aria-label={`Delete ${nameOf(r)}`}
+          >
+            <Trash2 className="h-4 w-4" />
           </button>
         </div>
       ),
@@ -311,16 +407,24 @@ function MasterList() {
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <div className="relative flex-1 min-w-64">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-          <Input value={q} onChange={(e) => { setPage(1); setQ(e.target.value); }} placeholder="Search lane, area, suburb, city, pincode..." className="pl-10" />
+          <Input value={q} onChange={(e) => { setPage(1); setQ(e.target.value); }} placeholder="Search building, lane, area, suburb, city, pincode..." className="pl-10" />
         </div>
+        <Select
+          aria-label="Status"
+          value={status}
+          onChange={(e) => { setPage(1); setStatus(e.target.value); }}
+          className="w-44"
+        >
+          {STATUS_OPTIONS.map(([v, label]) => (
+            <option key={v} value={v}>{label}</option>
+          ))}
+        </Select>
         <FilterMenu
-          status={status}
           cityId={cityFilter}
           cities={cities ?? []}
-          onApply={(next) => {
+          onApply={(cityId) => {
             setPage(1);
-            setStatus(next.status);
-            setCityFilter(next.cityId);
+            setCityFilter(cityId);
           }}
         />
         <Button variant="outline" onClick={openCreate}>
@@ -330,6 +434,31 @@ function MasterList() {
           <Upload className="h-4 w-4" /> Upload Excel Sheet
         </Button>
       </div>
+      {selected.size > 0 && (
+        <div
+          role="region"
+          aria-label="Bulk actions"
+          className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-brand-200 bg-brand-50 px-4 py-2 text-sm"
+        >
+          <span className="mr-2 font-semibold text-brand-700">{selected.size} selected</span>
+          <Button
+            size="sm"
+            loading={bulk.isPending && bulk.variables?.action === 'approve'}
+            onClick={() => bulk.mutate({ ids: [...selected], action: 'approve' })}
+          >
+            <Check className="h-4 w-4" /> Approve
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => setBulkConfirm('reject')}>
+            <X className="h-4 w-4" /> Reject
+          </Button>
+          <Button size="sm" variant="outline" className="text-red-600" onClick={() => setBulkConfirm('delete')}>
+            <Trash2 className="h-4 w-4" /> Delete
+          </Button>
+          <button onClick={() => setSelected(new Set())} className="ml-auto text-gray-500 hover:text-gray-700">
+            Clear selection
+          </button>
+        </div>
+      )}
       <ImportLocalitiesDialog
         open={importOpen}
         onClose={() => setImportOpen(false)}
@@ -337,12 +466,15 @@ function MasterList() {
       />
       <DataTable
         columns={columns}
-        rows={data?.data ?? []}
+        rows={rows}
         meta={data?.meta}
         loading={isFetching && !data}
         onPageChange={setPage}
         rowKey={(r) => r.id}
+        rowClassName={(r) => (selected.has(r.id) ? 'bg-brand-50/40' : undefined)}
         emptyMessage="No localities found"
+        itemLabel="Addresses"
+        numberedPages
       />
 
       <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={`${form.id ? 'Edit' : 'Add'} locality`}>
@@ -412,7 +544,8 @@ function MasterList() {
               <span className="font-semibold text-gray-900">
                 “{rejectTarget.complex || rejectTarget.area || rejectTarget.lane2 || rejectTarget.lane1 || rejectTarget.suburb || rejectTarget.city}”
               </span>
-              ? It will no longer be suggested to users in the app.
+              ? It will no longer be suggested to users in the app. Members who already live there keep
+              their address, and their verification isn't affected.
             </>
           }
           onConfirm={() =>
@@ -422,6 +555,71 @@ function MasterList() {
             )
           }
           onClose={() => setRejectTarget(null)}
+        />
+      )}
+
+      {deleteTarget && (
+        <ConfirmDialog
+          open
+          destructive
+          title="Delete locality"
+          confirmLabel="Delete"
+          loading={remove.isPending}
+          error={remove.error ? apiError(remove.error) : undefined}
+          message={
+            <>
+              Delete <span className="font-semibold text-gray-900">“{nameOf(deleteTarget)}”</span> from the
+              Address Master? It stops being suggested in the app. Members who live there keep their address.
+              If someone enters it again, it comes back as Pending.
+            </>
+          }
+          onConfirm={() =>
+            remove.mutate(deleteTarget.id, {
+              onSuccess: () => {
+                setNotice(`“${nameOf(deleteTarget)}” deleted.`);
+                setDeleteTarget(null);
+              },
+            })
+          }
+          onClose={() => {
+            remove.reset();
+            setDeleteTarget(null);
+          }}
+        />
+      )}
+
+      {bulkConfirm && (
+        <ConfirmDialog
+          open
+          destructive
+          title={bulkConfirm === 'delete' ? 'Delete localities' : 'Reject localities'}
+          confirmLabel={`${bulkConfirm === 'delete' ? 'Delete' : 'Reject'} ${selected.size}`}
+          loading={bulk.isPending}
+          message={
+            bulkConfirm === 'delete' ? (
+              <>
+                Delete{' '}
+                <span className="font-semibold text-gray-900">
+                  {selected.size} selected {selected.size === 1 ? 'locality' : 'localities'}
+                </span>{' '}
+                from the Address Master? They stop being suggested in the app. Members who live there keep
+                their address. Any that are entered again come back as Pending.
+              </>
+            ) : (
+              <>
+                Reject{' '}
+                <span className="font-semibold text-gray-900">
+                  {selected.size} selected {selected.size === 1 ? 'locality' : 'localities'}
+                </span>
+                ? They will no longer be suggested to users in the app. Members who already live there keep
+                their address, and their verification isn't affected.
+              </>
+            )
+          }
+          onConfirm={() =>
+            bulk.mutate({ ids: [...selected], action: bulkConfirm }, { onSettled: () => setBulkConfirm(null) })
+          }
+          onClose={() => setBulkConfirm(null)}
         />
       )}
     </div>
@@ -436,25 +634,22 @@ const STATUS_OPTIONS = [
 ] as const;
 
 /**
- * The Filter button and its panel (status + city). Edits a draft so the list only reloads
- * on Apply; Clear resets both. Closes on Apply, an outside click or Esc.
+ * The Filter button and its panel (city; status sits in the toolbar, as in the Figma). Edits a
+ * draft so the list only reloads on Apply; Clear resets it. Closes on Apply, an outside click or Esc.
  */
 function FilterMenu({
-  status,
   cityId,
   cities,
   onApply,
 }: {
-  status: string;
   cityId?: number;
   cities: City[];
-  onApply: (next: { status: string; cityId?: number }) => void;
+  onApply: (cityId?: number) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [draftStatus, setDraftStatus] = useState(status);
   const [draftCity, setDraftCity] = useState<number | undefined>(cityId);
   const boxRef = useRef<HTMLDivElement>(null);
-  const activeCount = (status !== 'all' ? 1 : 0) + (cityId ? 1 : 0);
+  const activeCount = cityId ? 1 : 0;
 
   useEffect(() => {
     if (!open) return;
@@ -472,7 +667,6 @@ function FilterMenu({
 
   function toggle() {
     // Each opening starts from what's applied, not from an abandoned draft.
-    setDraftStatus(status);
     setDraftCity(cityId);
     setOpen((o) => !o);
   }
@@ -491,13 +685,6 @@ function FilterMenu({
           aria-label="Filter localities"
           className="absolute right-0 top-full z-30 mt-2 w-72 space-y-4 rounded-2xl border border-gray-200 bg-white p-4 shadow-lg"
         >
-          <Field label="Status">
-            <Select value={draftStatus} onChange={(e) => setDraftStatus(e.target.value)} className="w-full">
-              {STATUS_OPTIONS.map(([v, label]) => (
-                <option key={v} value={v}>{label}</option>
-              ))}
-            </Select>
-          </Field>
           <Field label="City">
             <Select
               value={draftCity ?? ''}
@@ -514,9 +701,8 @@ function FilterMenu({
             <Button
               variant="ghost"
               onClick={() => {
-                setDraftStatus('all');
                 setDraftCity(undefined);
-                onApply({ status: 'all', cityId: undefined });
+                onApply(undefined);
                 setOpen(false);
               }}
             >
@@ -524,7 +710,7 @@ function FilterMenu({
             </Button>
             <Button
               onClick={() => {
-                onApply({ status: draftStatus, cityId: draftCity });
+                onApply(draftCity);
                 setOpen(false);
               }}
             >
