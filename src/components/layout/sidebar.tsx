@@ -56,6 +56,7 @@ const sections: { title: string; items: NavItem[] }[] = [
 const subPages: { to: string; label: string }[] = [
   { to: '/masters/service-categories', label: 'Service Providers Category' },
   { to: '/masters/education-profession', label: 'Education & Profession' },
+  { to: '/masters/referral-points', label: 'Referral Points' },
 ];
 
 function isActive(to: string, pathname: string) {

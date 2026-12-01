@@ -10,6 +10,7 @@ import {
   ShieldCheck,
   Building2,
   ChevronRight,
+  Coins,
 } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { PageHeader } from '@/components/layout/app-layout';
@@ -21,8 +22,8 @@ interface MasterCard {
   icon: typeof MapPin;
 }
 
-// The Figma's nine cards, in its order (BUG-109). Education, schools, colleges and
-// professions share one card that opens them as tabs.
+// The Figma's nine cards, in its order (BUG-109), plus Referral Points after Referral Source.
+// Education, schools, colleges and professions share one card that opens them as tabs.
 const cards: MasterCard[] = [
   {
     title: 'Address Master',
@@ -53,6 +54,12 @@ const cards: MasterCard[] = [
     description: 'Manage referral sources and user referrals.',
     to: '/masters/referral-sources',
     icon: Share2,
+  },
+  {
+    title: 'Referral Points',
+    description: 'Set the points a referral earns, for all cities or per city.',
+    to: '/masters/referral-points',
+    icon: Coins,
   },
   {
     title: 'Coupon Codes',

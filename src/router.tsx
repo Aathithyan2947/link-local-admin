@@ -19,6 +19,7 @@ import { MembersPage } from '@/pages/members';
 import { MemberDetailPage } from '@/pages/member-detail';
 import { MasterCrudPage } from '@/pages/master-crud';
 import { EducationProfessionPage } from '@/pages/education-profession';
+import { ReferralPointsPage } from '@/pages/referral-points';
 import { masterConfigs } from '@/pages/master-configs';
 import { PlaceholderPage } from '@/pages/placeholder';
 import { VerificationsPage } from '@/pages/verifications';
@@ -103,6 +104,13 @@ const educationProfessionRoute = createRoute({
   component: EducationProfessionPage,
 });
 
+const referralPointsRoute = createRoute({
+  getParentRoute: () => authLayoutRoute,
+  path: '/masters/referral-points',
+  beforeLoad: requireSuper,
+  component: ReferralPointsPage,
+});
+
 const masterResourceRoute = createRoute({
   getParentRoute: () => authLayoutRoute,
   path: '/masters/$resource',
@@ -157,6 +165,7 @@ const routeTree = rootRoute.addChildren([
     addressesRoute,
     serviceCategoriesRoute,
     educationProfessionRoute,
+    referralPointsRoute,
     masterResourceRoute,
     adminsRoute,
     membersRoute,
