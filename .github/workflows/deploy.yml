@@ -1,0 +1,53 @@
+name: Deploy to AWS
+
+# Manual: Actions → "Deploy to AWS" → Run workflow (main). Builds the portal against the AWS API
+# and publishes it to admin.linklocal.in (S3 + CloudFront, set up in link-local-infra).
+# Repo variables: AWS_DEPLOY_ROLE_ARN, ADMIN_BUCKET, ADMIN_DISTRIBUTION_ID.
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: deploy-admin
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ap-south-1
+  API_BASE_URL: https://api.linklocal.in/api/v1
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      # An environment variable outranks .env.production (still Render, for the Vercel build).
+      - name: Build
+        run: |
+          npm ci
+          VITE_API_BASE_URL=$API_BASE_URL npm run build
+          grep -rqF "$API_BASE_URL" dist/assets || { echo "::error::the build doesn't use $API_BASE_URL"; exit 1; }
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      # Hashed assets are cached for a year; index.html is always revalidated.
+      - name: Publish
+        run: |
+          aws s3 sync dist "s3://${{ vars.ADMIN_BUCKET }}" --delete --exclude index.html \
+            --cache-control "public,max-age=31536000,immutable"
+          aws s3 cp dist/index.html "s3://${{ vars.ADMIN_BUCKET }}/index.html" --cache-control "no-cache"
+          aws cloudfront create-invalidation --distribution-id "${{ vars.ADMIN_DISTRIBUTION_ID }}" --paths "/*" \
+            --query Invalidation.Id --output text

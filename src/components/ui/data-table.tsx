@@ -24,6 +24,8 @@ interface DataTableProps<T> {
   /** The Figma's pager: ‹ 1 2 3 … 9 › instead of Prev / Next. */
   numberedPages?: boolean;
   rowClassName?: (row: T) => string | undefined;
+  /** Makes the whole row clickable (e.g. to open its detail). Links inside a cell should stop propagation. */
+  onRowClick?: (row: T) => void;
 }
 
 export function DataTable<T>({
@@ -37,6 +39,7 @@ export function DataTable<T>({
   itemLabel,
   numberedPages,
   rowClassName,
+  onRowClick,
 }: DataTableProps<T>) {
   return (
     <div className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
@@ -68,7 +71,12 @@ export function DataTable<T>({
               rows.map((row, ri) => (
                 <tr
                   key={rowKey(row)}
-                  className={cn('border-b border-gray-50 last:border-0 hover:bg-gray-50/50', rowClassName?.(row))}
+                  onClick={onRowClick ? () => onRowClick(row) : undefined}
+                  className={cn(
+                    'border-b border-gray-50 last:border-0 hover:bg-gray-50/50',
+                    onRowClick && 'cursor-pointer',
+                    rowClassName?.(row),
+                  )}
                 >
                   {columns.map((c, ci) => (
                     <td key={ci} className={cn('px-5 py-3.5 text-gray-700', c.className)}>

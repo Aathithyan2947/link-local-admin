@@ -27,6 +27,12 @@ import { PendingServicesPage } from '@/pages/pending-services';
 import { NewMembersPage } from '@/pages/new-members';
 import { ReportsPage } from '@/pages/reports';
 import { EventsPage, GroupsPage, ActivityLogsPage } from '@/pages/events-groups';
+import { BlogListPage } from '@/pages/blog';
+import { BlogEditorPage } from '@/pages/blog-editor';
+import { PaymentsPage } from '@/pages/payments';
+import { PaymentDetailPage } from '@/pages/payment-detail';
+import { PayoutsPage } from '@/pages/payouts';
+import { validatePaymentsSearch, validatePayoutsSearch } from '@/lib/payments';
 
 const rootRoute = createRootRoute({ component: () => <Outlet /> });
 
@@ -156,6 +162,27 @@ const groupsRoute = route('/groups', GroupsPage);
 const reportsRoute = route('/reports', ReportsPage);
 const activityLogsRoute = route('/activity-logs', ActivityLogsPage);
 
+const blogRoute = createRoute({ getParentRoute: () => authLayoutRoute, path: '/blog', component: BlogListPage });
+const blogNewRoute = createRoute({ getParentRoute: () => authLayoutRoute, path: '/blog/new', component: BlogEditorPage });
+const blogEditRoute = createRoute({ getParentRoute: () => authLayoutRoute, path: '/blog/$id', component: BlogEditorPage });
+
+// Payments and payouts keep their filters in the URL, so Back from a payment returns to the same
+// list and the payment page can link to one payee's payouts. Refund/release/retry are
+// super-admin only (checked in the pages and on the server); viewing is open to every admin.
+const paymentsRoute = createRoute({
+  getParentRoute: () => authLayoutRoute,
+  path: '/payments',
+  validateSearch: validatePaymentsSearch,
+  component: PaymentsPage,
+});
+const paymentDetailRoute = createRoute({ getParentRoute: () => authLayoutRoute, path: '/payments/$id', component: PaymentDetailPage });
+const payoutsRoute = createRoute({
+  getParentRoute: () => authLayoutRoute,
+  path: '/payouts',
+  validateSearch: validatePayoutsSearch,
+  component: PayoutsPage,
+});
+
 const routeTree = rootRoute.addChildren([
   loginRoute,
   authLayoutRoute.addChildren([
@@ -178,6 +205,12 @@ const routeTree = rootRoute.addChildren([
     groupsRoute,
     reportsRoute,
     activityLogsRoute,
+    blogRoute,
+    blogNewRoute,
+    blogEditRoute,
+    paymentsRoute,
+    paymentDetailRoute,
+    payoutsRoute,
   ]),
 ]);
 

@@ -13,6 +13,9 @@ import {
   BadgePlus,
   Sparkles,
   UserCog,
+  Newspaper,
+  CreditCard,
+  Landmark,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/lib/auth';
@@ -38,7 +41,10 @@ const sections: { title: string; items: NavItem[] }[] = [
       { label: 'Service Providers', to: '/service-providers', icon: Briefcase },
       { label: 'Events', to: '/events', icon: CalendarDays },
       { label: 'Groups', to: '/groups', icon: UsersRound },
+      { label: 'Payments', to: '/payments', icon: CreditCard },
+      { label: 'Payouts', to: '/payouts', icon: Landmark },
       { label: 'Reports', to: '/reports', icon: BarChart3 },
+      { label: 'Blog', to: '/blog', icon: Newspaper },
     ],
   },
   {
