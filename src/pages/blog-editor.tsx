@@ -120,13 +120,15 @@ export function BlogEditorPage() {
     onSuccess: (p, action) => {
       qc.setQueryData(['blog-post', p.id], p);
       qc.invalidateQueries({ queryKey: ['blog-posts'] });
+      // The backend says whether it asked linklocal.in to rebuild (about 2 minutes).
+      const when = p.websiteRebuild ? 'in about 2 minutes' : 'with the next website deploy';
       setNotice(
         action === 'publish'
           ? published
-            ? 'Changes saved. The live post updates with the next website deploy.'
-            : 'Published. The post appears on the website with the next deploy.'
+            ? `Changes saved. The live post updates ${when}.`
+            : `Published. The post appears on linklocal.in ${when}.`
           : action === 'unpublish'
-            ? 'Moved back to drafts. It leaves the website with the next deploy.'
+            ? `Moved back to drafts. It leaves linklocal.in ${when}.`
             : 'Draft saved.',
       );
     },

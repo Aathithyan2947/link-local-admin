@@ -18,6 +18,8 @@ export interface BlogPostRow {
 }
 
 export interface BlogPost extends BlogPostRow {
+  /** On publish / unpublish / saving a live post: whether linklocal.in is rebuilding on its own. */
+  websiteRebuild?: boolean;
   excerpt: string;
   contentHtml: string;
   coverImageAlt: string | null;
