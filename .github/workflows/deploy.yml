@@ -1,8 +1,8 @@
 name: Deploy to AWS
 
 # Manual: Actions → "Deploy to AWS" → Run workflow (main). Builds the portal against the AWS API
-# and publishes it to admin.linklocal.in (S3 + CloudFront, set up in link-local-infra).
-# Repo variables: AWS_DEPLOY_ROLE_ARN, ADMIN_BUCKET, ADMIN_DISTRIBUTION_ID.
+# and publishes it to admin.linklocal.in (Amplify Hosting, set up in link-local-infra).
+# Repo variables: AWS_DEPLOY_ROLE_ARN, AMPLIFY_APP_ID.
 on:
   workflow_dispatch:
 
@@ -43,11 +43,25 @@ jobs:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
 
-      # Hashed assets are cached for a year; index.html is always revalidated.
+      # Upload the build to the Amplify app and wait until it's live (Amplify clears its CDN cache).
       - name: Publish
+        env:
+          APP_ID: ${{ vars.AMPLIFY_APP_ID }}
         run: |
-          aws s3 sync dist "s3://${{ vars.ADMIN_BUCKET }}" --delete --exclude index.html \
-            --cache-control "public,max-age=31536000,immutable"
-          aws s3 cp dist/index.html "s3://${{ vars.ADMIN_BUCKET }}/index.html" --cache-control "no-cache"
-          aws cloudfront create-invalidation --distribution-id "${{ vars.ADMIN_DISTRIBUTION_ID }}" --paths "/*" \
-            --query Invalidation.Id --output text
+          ( cd dist && zip -qr ../site.zip . )
+          read -r JOB URL < <(aws amplify create-deployment --app-id "$APP_ID" --branch-name main \
+            --query '[jobId,zipUploadUrl]' --output text)
+          curl -fsS -X PUT -H "Content-Type: application/zip" --data-binary @site.zip "$URL"
+          aws amplify start-deployment --app-id "$APP_ID" --branch-name main --job-id "$JOB" >/dev/null
+          for _ in $(seq 1 60); do
+            STATUS=$(aws amplify get-job --app-id "$APP_ID" --branch-name main --job-id "$JOB" --query job.summary.status --output text)
+            case $STATUS in
+              SUCCEED) echo "Deployed (job $JOB)"; exit 0 ;;
+              FAILED | CANCELLED) echo "::error::Deployment $STATUS (job $JOB)"; exit 1 ;;
+            esac
+            sleep 5
+          done
+          echo "::error::Deployment still $STATUS after 5 minutes (job $JOB)"; exit 1
+
+      - name: Check the site
+        run: curl -fsS -o /dev/null https://admin.linklocal.in/
