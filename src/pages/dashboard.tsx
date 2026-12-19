@@ -1,12 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { Users, Briefcase, CalendarDays, UsersRound, FileText, Clock } from 'lucide-react';
+import { Users, Briefcase, CalendarDays, UsersRound, FileText, Clock, HandHelping } from 'lucide-react';
 import { api, type ApiResponse } from '@/lib/api';
 import { Card, Spinner } from '@/components/ui/card';
 import { PageHeader } from '@/components/layout/app-layout';
 
 interface Dashboard {
-  members: { residents: number; serviceProviders: number; total: number };
+  members: { residents: number; serviceProviders: number; offerServicesLater: number; total: number };
   events: number;
   groups: number;
   posts: number;
@@ -105,7 +105,15 @@ export function DashboardPage() {
             />
           </div>
 
-          <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {/* Residents who said "maybe later" to offering services at sign-up. */}
+            <StatCard
+              icon={HandHelping}
+              label="May offer services later"
+              value={data.members.offerServicesLater}
+              tint="bg-emerald-50 text-emerald-600"
+              href="/members?interest=later"
+            />
             <StatCard
               icon={FileText}
               label="Total Posts"

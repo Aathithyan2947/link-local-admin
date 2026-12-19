@@ -17,6 +17,8 @@ interface MemberDetail {
   isBlocked: boolean;
   referralCode: string | null;
   createdAt: string;
+  /** When they said "maybe later" to offering services (sign-up); kept if they convert. */
+  offerServicesLaterAt: string | null;
   photoUrl: string | null;
   aboutMe: string | null;
   gender: string | null;
@@ -109,6 +111,9 @@ export function MemberDetailPage() {
                   <Row label="Gender" value={data.gender} />
                   <Row label="Referral code" value={data.referralCode} />
                   <Row label="Joined" value={formatDate(data.createdAt)} />
+                  {data.offerServicesLaterAt && (
+                    <Row label="Offer services" value={`Said maybe later on ${formatDate(data.offerServicesLaterAt)}`} />
+                  )}
                   <Row
                     label="Profile"
                     value={

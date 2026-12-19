@@ -23,6 +23,8 @@ interface MemberRow {
   isActive: boolean;
   isBlocked: boolean;
   createdAt: string;
+  /** When they said "maybe later" to offering services (sign-up); kept if they convert. */
+  offerServicesLaterAt?: string | null;
   profile: {
     name: string | null;
     address?: { area?: { areaName?: string; city?: { name?: string } } } | null;
@@ -34,9 +36,11 @@ export function MembersPage() {
   const [page, setPage] = useState(1);
   const [q, setQ] = useState('');
   // Pre-filter from the URL (e.g. dashboard "Residents" card → /members?userType=resident).
-  const [userType, setUserType] = useState(
-    () => new URLSearchParams(window.location.search).get('userType') ?? '',
-  );
+  // 'later' is the "may offer services later" filter (/members?interest=later): residents only.
+  const [userType, setUserType] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('interest') === 'later' ? 'later' : (params.get('userType') ?? '');
+  });
   const [tagsFor, setTagsFor] = useState<MemberRow | null>(null);
 
   const { data, isFetching } = useQuery({
@@ -44,7 +48,15 @@ export function MembersPage() {
     queryFn: async () => {
       const res = await api.get<ApiResponse<MemberRow[]> & { meta: PaginationMeta }>(
         '/admin/members',
-        { params: { page, pageSize: 10, q: q || undefined, userType: userType || undefined } },
+        {
+          params: {
+            page,
+            pageSize: 10,
+            q: q || undefined,
+            userType: userType && userType !== 'later' ? userType : undefined,
+            interest: userType === 'later' ? 'later' : undefined,
+          },
+        },
       );
       return res.data;
     },
@@ -75,9 +87,12 @@ export function MembersPage() {
     {
       header: 'Type',
       cell: (r) => (
-        <Badge tone={r.userType === 'service_provider' ? 'success' : 'neutral'}>
-          {r.userType === 'service_provider' ? 'Service Provider' : 'Resident'}
-        </Badge>
+        <div className="flex flex-wrap gap-1">
+          <Badge tone={r.userType === 'service_provider' ? 'success' : 'neutral'}>
+            {r.userType === 'service_provider' ? 'Service Provider' : 'Resident'}
+          </Badge>
+          {r.userType === 'resident' && r.offerServicesLaterAt && <Badge tone="warning">May offer services later</Badge>}
+        </div>
       ),
     },
     {
@@ -164,6 +179,7 @@ export function MembersPage() {
           <option value="">All Types</option>
           <option value="resident">Residents</option>
           <option value="service_provider">Service Providers</option>
+          <option value="later">Residents who may offer services later</option>
         </Select>
       </div>
 
